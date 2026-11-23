@@ -1,5 +1,4 @@
 import argparse
-import sys
 
 import numpy as np
 import torch
@@ -10,7 +9,7 @@ from tqdm import tqdm
 
 from tgm import DGraph
 from tgm.constants import METRIC_TGB_LINKPROPPRED, PADDED_NODE_ID
-from tgm.core._storage.backends.tguf_backend import DGStorageTGUFBackend
+from tgm.core.timedelta import TGB_TIME_DELTAS
 from tgm.data import DGDataLoader, TGUFData
 from tgm.hooks import (
     DeduplicationHook,
@@ -38,7 +37,7 @@ parser.add_argument('--tguf-path', type=str, required=True, help='Path to .tguf 
 parser.add_argument('--bsize', type=int, default=200, help='batch size')
 parser.add_argument('--device', type=str, default='cpu', help='torch device')
 parser.add_argument('--epochs', type=int, default=30, help='number of epochs')
-parser.add_argument('--lr', type=str, default=0.0001, help='learning rate')
+parser.add_argument('--lr', type=float, default=0.0001, help='learning rate')
 parser.add_argument('--time-dim', type=int, default=100, help='time encoding dimension')
 parser.add_argument('--embed-dim', type=int, default=100, help='attention dimension')
 parser.add_argument('--memory-dim', type=int, default=100, help='memory dimension')
@@ -73,7 +72,7 @@ def train(
 
     memory.reset_state()
 
-    for batch in tqdm(loader, file=sys.stdout, disable=None):
+    for batch in tqdm(loader):
         opt.zero_grad()
 
         nbr_nodes = batch.nbr_nids[0].flatten()
@@ -91,8 +90,8 @@ def train(
         )
         nbr_edge_index = torch.stack(
             [
-                batch.global_to_local(src_nodes[nbr_mask]),
                 batch.global_to_local(nbr_nodes[nbr_mask]),
+                batch.global_to_local(src_nodes[nbr_mask]),
             ]
         ).to(dtype=torch.int64)
 
@@ -140,7 +139,7 @@ def eval(
     decoder.eval()
     perf_list = []
 
-    for batch in tqdm(loader, file=sys.stdout, disable=None):
+    for batch in tqdm(loader):
         nbr_nodes = batch.nbr_nids[0].flatten()
         nbr_mask = nbr_nodes != PADDED_NODE_ID
 
@@ -156,8 +155,8 @@ def eval(
         )
         nbr_edge_index = torch.stack(
             [
-                batch.global_to_local(src_nodes[nbr_mask]),
                 batch.global_to_local(nbr_nodes[nbr_mask]),
+                batch.global_to_local(src_nodes[nbr_mask]),
             ]
         ).to(dtype=torch.int64)
         nbr_edge_time = batch.nbr_edge_time[0].flatten()[nbr_mask]
@@ -192,12 +191,12 @@ def eval(
 seed_everything(args.seed)
 evaluator = Evaluator(name=args.dataset)
 
-full_data = TGUFData.from_tguf(args.tguf_path, time_delta='s')
+full_data = TGUFData.from_tguf(args.tguf_path, TGB_TIME_DELTAS[args.dataset])
 train_data, val_data, test_data = full_data.split()
 
-train_dg = DGraph(train_data, device=args.device, storage_backend=DGStorageTGUFBackend)
-val_dg = DGraph(val_data, device=args.device, storage_backend=DGStorageTGUFBackend)
-test_dg = DGraph(test_data, device=args.device, storage_backend=DGStorageTGUFBackend)
+train_dg = DGraph(train_data, device=args.device)
+val_dg = DGraph(val_data, device=args.device)
+test_dg = DGraph(test_data, device=args.device)
 
 nbr_hook = RecencyNeighborHook(
     num_nbrs=args.n_nbrs,
