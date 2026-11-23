@@ -125,6 +125,17 @@ class DGStorageTGUFBackend(DGStorageBase):
         e_lo, e_hi, r_lo, r_hi = self._resolve(slice)
         return (e_hi - e_lo) + (r_hi - r_lo)
 
+    def get_node_y_event_index(self, slice: DGSliceTracker) -> Tensor:
+        # Timeline position of each label row in the slice, where k is the row's
+        # label event:  pos = ev_pos[k] + (row - ev_row[k])
+        _, _, r_lo, r_hi = self._resolve(slice)
+        if r_lo >= r_hi:
+            return torch.empty(0, dtype=torch.long)
+        rows = np.arange(r_lo, r_hi, dtype=np.int64)
+        k = np.searchsorted(self._ev_row, rows, side='right') - 1
+        pos = self._ev_pos[k] + (rows - self._ev_row[k])
+        return torch.from_numpy(pos.astype(np.int64))
+
     def get_node_x(self, slice: DGSliceTracker) -> Optional[Tensor]:
         # TGUF has no concept of dynamic (time-varying) node features.
         return None

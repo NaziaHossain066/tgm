@@ -138,13 +138,12 @@ def test_get_end_time_idx_bounds(storage):
     assert storage.get_end_time(DGSliceTracker(start_idx=5, end_idx=5)) is None
 
 
-def test_start_time_end_time_bounds_are_ignored(storage):
-    # Current TGUF behavior: time bounds are ignored because only
-    # index-based slicing is implemented.
-    full = DGSliceTracker()
+def test_start_time_end_time_bounds_are_resolved(storage):
     narrowed_by_time = DGSliceTracker(start_time=50, end_time=60)
-    assert storage.get_start_time(narrowed_by_time) == storage.get_start_time(full)
-    assert storage.get_end_time(narrowed_by_time) == storage.get_end_time(full)
+    assert storage.get_start_time(narrowed_by_time) == 50
+    assert storage.get_end_time(narrowed_by_time) == 60
+    _, _, time = storage.get_edges(narrowed_by_time)
+    assert time.tolist() == [50, 60]
 
 
 def test_get_num_events(storage):
@@ -219,18 +218,96 @@ def test_get_node_y_dim_no_labels(storage):
     assert storage.get_node_y_dim() is None
 
 
-def test_get_node_y_raises_when_labels_present(tmp_path):
+def test_get_node_y_when_labels_present(tmp_path):
     path = _write_tguf(tmp_path / 'data.tguf', label_dim=2, label_capacity=2)
     storage = DGStorageTGUFBackend(TGUFData.from_tguf(str(path)))
-    with pytest.raises(NotImplementedError):
-        storage.get_node_y(DGSliceTracker())
+    node_y = storage.get_node_y(DGSliceTracker())
+    assert node_y.is_sparse
+    assert node_y._values().shape == (2, 2)
+
+
+@pytest.fixture
+def labeled_storage(tmp_path):
+    """10 edges at t=0,10,..,90 and 4 labels (nodes 0-3) at t=0,5,10,15.
+
+    Timeline, labels first at equal times: L0 E0 L1 L2 E1 L3 E2 ... E9
+    """
+    path = _write_tguf(tmp_path / 'data.tguf', label_dim=2, label_capacity=4)
+    return DGStorageTGUFBackend(TGUFData.from_tguf(str(path)))
+
+
+def test_get_nodes(storage, labeled_storage):
+    assert storage.get_nodes(DGSliceTracker()) == set(range(11))
+    assert storage.get_nodes(DGSliceTracker(start_idx=2, end_idx=5)) == set(
+        [2, 3, 4, 5]
+    )
+    assert storage.get_nodes(DGSliceTracker(start_time=50)) == set(range(5, 11))
+    assert storage.get_nodes(DGSliceTracker(start_idx=5, end_idx=5)) == set()
+    # Nodes come from edges only: [2, 4) holds just L1 and L2.
+    assert labeled_storage.get_nodes(DGSliceTracker(start_idx=2, end_idx=4)) == set()
+
+
+def test_get_node_labels(storage, labeled_storage):
+    expected = (
+        torch.tensor([0, 1, 2, 3], dtype=torch.int32),
+        torch.tensor([0, 5, 10, 15], dtype=torch.int64),
+    )
+    torch.testing.assert_close(
+        labeled_storage.get_node_labels(DGSliceTracker()), expected
+    )
+
+    expected = (
+        torch.tensor([2, 3], dtype=torch.int32),
+        torch.tensor([10, 15], dtype=torch.int64),
+    )
+    torch.testing.assert_close(
+        labeled_storage.get_node_labels(DGSliceTracker(start_time=10)), expected
+    )
+
+    expected = (
+        torch.tensor([1, 2, 3], dtype=torch.int32),
+        torch.tensor([5, 10, 15], dtype=torch.int64),
+    )
+    torch.testing.assert_close(
+        labeled_storage.get_node_labels(DGSliceTracker(start_idx=2, end_idx=6)),
+        expected,
+    )
+
+    expected = (
+        torch.tensor([], dtype=torch.int32),
+        torch.tensor([], dtype=torch.int64),
+    )
+    torch.testing.assert_close(
+        labeled_storage.get_node_labels(DGSliceTracker(start_idx=4, end_idx=4)),
+        expected,
+    )
+    torch.testing.assert_close(storage.get_node_labels(DGSliceTracker()), expected)
+
+
+def test_get_node_y_event_index(storage, labeled_storage):
+    index = labeled_storage.get_node_y_event_index(DGSliceTracker())
+    assert index.dtype == torch.long
+    assert index.tolist() == [0, 2, 3, 5]
+
+    index = labeled_storage.get_node_y_event_index(
+        DGSliceTracker(start_idx=2, end_idx=6)
+    )
+    assert index.tolist() == [2, 3, 5]
+
+    index = labeled_storage.get_node_y_event_index(DGSliceTracker(start_time=10))
+    assert index.tolist() == [3, 5]
+
+    index = labeled_storage.get_node_y_event_index(
+        DGSliceTracker(start_idx=4, end_idx=4)
+    )
+    assert index.tolist() == []
+
+    assert storage.get_node_y_event_index(DGSliceTracker()).tolist() == []
 
 
 @pytest.mark.parametrize(
     'method,args',
     [
-        ('get_nodes', (DGSliceTracker(),)),
-        ('get_node_labels', (DGSliceTracker(),)),
         ('get_nbrs', (torch.tensor([0]), 5, DGSliceTracker(), True)),
     ],
 )
