@@ -15,6 +15,9 @@ dependencies = [
     "torch-geometric>=2.6.1",
 ]
 
+[project.optional-dependencies]
+tguf = ["tguf-py"]
+
 [dependency-groups]
 analytics = [
     "networkx>=3.2.1",
@@ -54,6 +57,13 @@ build-backend = "flit_core.buildapi"
 
 [tool.uv.pip]
 torch-backend = "auto"
+
+[tool.uv.sources]
+tguf-py = { git = "https://github.com/NaziaHossain066/tgn.cpp", subdirectory = "python", branch = "packaging" }
+
+# Build tguf-py against the same torch version as the runtime env
+[tool.uv.extra-build-dependencies]
+tguf-py = [{ requirement = "torch", match-runtime = true }]
 
 [tool.flit.module]
 name = "tgm"

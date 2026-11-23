@@ -1745,6 +1745,11 @@ dependencies = [
     { name = "torch-geometric" },
 ]
 
+[package.optional-dependencies]
+tguf = [
+    { name = "tguf-py" },
+]
+
 [package.dev-dependencies]
 analytics = [
     { name = "networkx" },
@@ -1781,9 +1786,11 @@ examples = [
 [package.metadata]
 requires-dist = [
     { name = "numpy", specifier = ">=2.2.6" },
+    { name = "tguf-py", marker = "extra == 'tguf'", git = "https://github.com/NaziaHossain066/tgn.cpp?subdirectory=python&branch=packaging" },
     { name = "torch", specifier = ">=2.5.1" },
     { name = "torch-geometric", specifier = ">=2.6.1" },
 ]
+provides-extras = ["tguf"]
 
 [package.metadata.requires-dev]
 analytics = [
@@ -1816,6 +1823,14 @@ examples = [
     { name = "tgb-seq", specifier = ">=0.1.2" },
     { name = "torchmetrics", specifier = ">=1.7.0" },
     { name = "tqdm", specifier = ">=4.67.1" },
+]
+
+[[package]]
+name = "tguf-py"
+version = "0.1.0"
+source = { git = "https://github.com/NaziaHossain066/tgn.cpp?subdirectory=python&branch=packaging#dfc518d5159f0103379fb3b8553752b150307d48" }
+dependencies = [
+    { name = "torch" },
 ]
 
 [[package]]
