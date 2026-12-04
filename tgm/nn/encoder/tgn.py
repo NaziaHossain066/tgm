@@ -45,14 +45,23 @@ class LastAggregator(torch.nn.Module):
         self, msg: Tensor, index: Tensor, t: Tensor, dim_size: int
     ) -> torch.Tensor:
         out = msg.new_zeros((dim_size, msg.size(-1)))
+        if index.numel() == 0:
+            return out
 
-        if index.numel() > 0:
-            scores = torch.full((dim_size, t.size(0)), float('-inf'), device=t.device)
-            scores[index, torch.arange(t.size(0), device=t.device)] = t.float()
-            argmax = scores.argmax(dim=1)
-            valid = scores.max(dim=1).values > float('-inf')
-            out[valid] = msg[argmax[valid]]
+        num_msgs = t.size(0)
+        pos = torch.arange(num_msgs, device=t.device)
 
+        # Latest time per node
+        t_max = t.new_zeros(dim_size)
+        t_max = t_max.scatter_reduce(0, index, t, reduce='amax', include_self=False)
+
+        # On a tie, take the first message
+        is_last = t == t_max[index]
+        first = pos.new_full((dim_size,), num_msgs)
+        first = first.scatter_reduce(0, index[is_last], pos[is_last], reduce='amin')
+
+        valid = first < num_msgs  # nodes with at least one message
+        out[valid] = msg[first[valid]]
         return out
 
 
