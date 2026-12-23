@@ -203,13 +203,13 @@ val_loader = DGDataLoader(val_dg, args.bsize, hook_manager=hm)
 test_loader = DGDataLoader(test_dg, args.bsize, hook_manager=hm)
 
 train_snapshots_loader = DGDataLoader(
-    train_snapshots, batch_unit=args.snapshot_time_gran, on_empty='raise'
+    train_snapshots, batch_unit=args.snapshot_time_gran, on_empty='skip'
 )
 val_snapshots_loader = DGDataLoader(
-    val_snapshots, batch_unit=args.snapshot_time_gran, on_empty='raise'
+    val_snapshots, batch_unit=args.snapshot_time_gran, on_empty='skip'
 )
 test_snapshots_loader = DGDataLoader(
-    test_snapshots, batch_unit=args.snapshot_time_gran, on_empty='raise'
+    test_snapshots, batch_unit=args.snapshot_time_gran, on_empty='skip'
 )
 
 encoder = RecurrentGCN(
