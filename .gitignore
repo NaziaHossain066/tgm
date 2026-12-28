@@ -166,6 +166,10 @@ submitit*
 
 # Benchmarks
 .benchmarks
+benchmark_results/
 
 # TGB-seq data cache
 data/
+
+.venv/
+
