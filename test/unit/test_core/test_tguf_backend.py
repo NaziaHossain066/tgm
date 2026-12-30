@@ -174,6 +174,27 @@ def test_get_static_node_x(tmp_path):
     assert node_x.shape == (11, 3)
     assert storage.get_static_node_x_dim() == 3
 
+    # Values match a per-id gather from the store
+    expected = storage._store.gather_node_feats(torch.arange(11, dtype=torch.int64))
+    torch.testing.assert_close(node_x, torch.as_tensor(expected))
+
+    # Zero-copy: repeated calls return the same storage
+    assert storage.get_static_node_x().data_ptr() == node_x.data_ptr()
+
+
+def test_get_static_node_x_pads_missing_rows(tmp_path, caplog):
+    # 10 edges give node_count = 11, but only nodes 0..4 have features
+    path = _write_tguf(tmp_path / 'data.tguf', node_feat_dim=3, node_feat_capacity=5)
+    storage = DGStorageTGUFBackend(TGUFData.from_tguf(str(path)))
+    with caplog.at_level('WARNING'):
+        node_x = storage.get_static_node_x()
+
+    assert node_x.shape == (11, 3)
+    expected = storage._store.gather_node_feats(torch.arange(5, dtype=torch.int64))
+    torch.testing.assert_close(node_x[:5], torch.as_tensor(expected))
+    assert torch.all(node_x[5:] == 0)
+    assert 'padding the rest with zeros' in caplog.text
+
 
 def test_get_static_node_x_no_features(storage):
     assert storage.get_static_node_x() is None

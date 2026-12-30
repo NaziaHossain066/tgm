@@ -4,7 +4,11 @@ import numpy as np
 import torch
 from torch import Tensor
 
+from tgm.util.logging import _get_logger
+
 from ..base import DGSliceTracker, DGStorageBase
+
+logger = _get_logger(__name__)
 
 # (e_lo, e_hi, r_lo, r_hi): window-local edge rows and label rows of a slice.
 _Resolved = Tuple[int, int, int, int]
@@ -195,11 +199,28 @@ class DGStorageTGUFBackend(DGStorageBase):
         return torch.as_tensor(batch.neg_dst).to(torch.int32)
 
     def get_static_node_x(self) -> Optional[Tensor]:
+        """Static node features as a zero-copy view of the TGUF file.
+
+        Row i holds node i. The tensor points into the read-only memory map,
+        so call ``.clone()`` before modifying it. If the file stores fewer rows
+        than ``node_count``, the missing rows are zero-padded, which copies the
+        matrix.
+        """
         store = self._store
         if store.node_feat_dim == 0:
             return None
-        n_id = torch.arange(store.node_count, dtype=torch.int64)
-        return store.gather_node_feats(n_id)
+        feats = store.node_feats
+        rows, num_nodes = feats.shape[0], store.node_count
+        if rows < num_nodes:
+            logger.warning(
+                'TGUF file has static node features for %d of %d nodes; '
+                'padding the rest with zeros (this copies the feature matrix).',
+                rows,
+                num_nodes,
+            )
+            pad = feats.new_zeros((num_nodes - rows, feats.shape[1]))
+            feats = torch.cat([feats, pad])
+        return feats
 
     def get_node_type(self) -> Optional[Tensor]:
         # TGUFSchema has no node-type field, heterogeneous/knowledge graphs unsupported.

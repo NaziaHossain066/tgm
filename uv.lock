@@ -1828,7 +1828,7 @@ examples = [
 [[package]]
 name = "tguf-py"
 version = "0.1.0"
-source = { git = "https://github.com/NaziaHossain066/tgn.cpp?subdirectory=python&branch=packaging#dfc518d5159f0103379fb3b8553752b150307d48" }
+source = { git = "https://github.com/NaziaHossain066/tgn.cpp?subdirectory=python&branch=packaging#6436723aa9b4d866ae2fad669c7bb2e7ccdfaa18" }
 dependencies = [
     { name = "torch" },
 ]
